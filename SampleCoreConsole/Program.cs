@@ -728,7 +728,7 @@ namespace SampleCoreConsole
         {
             Task.Run(() =>
             {
-                // Known issue: the dots overwrite what is underneath instead of pushing it down. See #58.
+                // The dots go on a line of their own above the prompt and push what is below them down when they wrap.
                 for (var i = 0; i < 100; i++)
                 {
                     Thread.Sleep(100);

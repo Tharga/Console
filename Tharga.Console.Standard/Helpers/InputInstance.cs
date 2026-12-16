@@ -66,7 +66,7 @@ namespace Tharga.Console.Helpers
 
                 var topWithoutScroll = CursorTop + e.LineCount;
                 for (var i = 0; i < e.LineCount; i++)
-                    _console.Output(new WriteEventArgs(null));
+                    _console.Output(InputEcho.NewLine);
 
                 // Line feeds on the last line scroll the screen, which moves the input buffer up.
                 var scrolled = Math.Max(0, topWithoutScroll - CursorTop);
@@ -95,13 +95,31 @@ namespace Tharga.Console.Helpers
 
         public T ReadLine<T>(CommandTreeNode<T> selection, bool allowEscape)
         {
+            var console = _console as ConsoleBase;
+            console?.BeginInput();
+            try
+            {
+                return ReadEntry(selection, allowEscape);
+            }
+            finally
+            {
+                console?.EndInput();
+            }
+        }
+
+        private T ReadEntry<T>(CommandTreeNode<T> selection, bool allowEscape)
+        {
             _inputBuffer = new InputBuffer();
             _inputBuffer.InputBufferChangedEvent += InputBufferChangedEvent;
 
-            _console.Output(new WriteEventArgs($"{_paramName}{(_paramName != Constants.Prompt ? ": " : string.Empty)}", OutputLevel.Default, null, null, false, false));
-            lock (_locationLock)
+            // Output from another thread must not come between the prompt and the location after it.
+            lock (CommandEngine.SyncRoot)
             {
-                _startLocation = new Location(CursorLeft, CursorTop);
+                _console.Output(new InputEcho($"{_paramName}{(_paramName != Constants.Prompt ? ": " : string.Empty)}"));
+                lock (_locationLock)
+                {
+                    _startLocation = new Location(CursorLeft, CursorTop);
+                }
             }
 
             while (true)
@@ -256,7 +274,7 @@ namespace Tharga.Console.Helpers
                                     {
                                         if (_inputBuffer.IsEmpty)
                                         {
-                                            _console.Output(new WriteEventArgs(null));
+                                            _console.Output(InputEcho.NewLine);
                                             throw new CommandEscapeException();
                                         }
                                     }
@@ -289,7 +307,7 @@ namespace Tharga.Console.Helpers
                                         if (s != null)
                                         {
                                             Clear(_inputBuffer);
-                                            _console.Output(new WriteEventArgs(s.FullValuePath, OutputLevel.Default, null, null, false, false));
+                                            _console.Output(new InputEcho(s.FullValuePath));
                                             _inputBuffer.Add(s.FullValuePath);
                                             _layout.CurrentBufferLineCount = (int)Math.Ceiling((decimal)(_inputBuffer.Length - BufferWidth + _startLocation.Left + 1) / BufferWidth);
                                             _selection = s;
@@ -362,7 +380,7 @@ namespace Tharga.Console.Helpers
 
             MoveCursorToEnd(_startLocation, _inputBuffer);
             for (var i = 0; i < lines; i++)
-                _console.Output(new WriteEventArgs(null));
+                _console.Output(InputEcho.NewLine);
 
             lock (_locationLock)
             {
@@ -434,7 +452,7 @@ namespace Tharga.Console.Helpers
 
                 Clear(inputBuffer);
                 _commandHistoryIndex = chi;
-                _console.Output(new WriteEventArgs(_commandHistory[_paramName][_commandHistoryIndex], OutputLevel.Default, null, null, false, false));
+                _console.Output(new InputEcho(_commandHistory[_paramName][_commandHistoryIndex]));
                 inputBuffer.Add(_commandHistory[_paramName][_commandHistoryIndex]);
             }
         }
@@ -494,7 +512,7 @@ namespace Tharga.Console.Helpers
         {
             _commandHistoryIndex = -1;
             MoveCursorToStart(_startLocation);
-            _console.Output(new WriteEventArgs(new string(' ', inputBuffer.Length), OutputLevel.Default, null, null, false, false));
+            _console.Output(new InputEcho(new string(' ', inputBuffer.Length)));
             MoveCursorToStart(_startLocation);
             inputBuffer.Clear();
             _layout.CurrentBufferLineCount = (int)Math.Ceiling((decimal)(inputBuffer.Length - BufferWidth + _startLocation.Left + 1) / BufferWidth);
@@ -558,7 +576,7 @@ namespace Tharga.Console.Helpers
         private void FinishEntryLine()
         {
             MoveCursorToEnd(_startLocation, _inputBuffer);
-            _console.Output(new WriteEventArgs(null));
+            _console.Output(InputEcho.NewLine);
             _layout.CurrentBufferLineCount = 0;
             _layout.CursorLineOffset = 0;
         }
@@ -588,11 +606,11 @@ namespace Tharga.Console.Helpers
             _console.MoveBufferArea(currentScreenLocation.Left, currentScreenLocation.Top, BufferWidth - currentScreenLocation.Left, 1, currentScreenLocation.Left + 1, currentScreenLocation.Top);
             if (input == 9)
             {
-                _console.Output(new WriteEventArgs(((char)26).ToString(CultureInfo.InvariantCulture), OutputLevel.Default, null, null, false, false));
+                _console.Output(new InputEcho(((char)26).ToString(CultureInfo.InvariantCulture)));
             }
             else
             {
-                _console.Output(new WriteEventArgs(_passwordChar?.ToString() ?? input.ToString(), OutputLevel.Default, null, null, false, false));
+                _console.Output(new InputEcho(_passwordChar?.ToString() ?? input.ToString()));
             }
 
             inputBuffer.Insert(currentBufferPosition, input.ToString(CultureInfo.InvariantCulture));

@@ -47,9 +47,34 @@ console.OutputDefault("Plain text, no level.");
 
 The `OutputLevel` enum (passed via `WriteEventArgs` to event subscribers) is the same enum the colored output uses, so subscribers can branch on severity.
 
+## Output without a line feed
+
+Text written without a line feed leaves its line open, and the next text continues on it. Output with a line feed ends the line:
+
+```csharp
+console.Output(new WriteEventArgs("Loading ", lineFeed: false));
+console.Output(new WriteEventArgs("done")); // Loading done
+```
+
+While a prompt or a query is waiting for input, the open line is above it, so the text never ends up in what the user is typing. A line that was left open is not continued after the entry is finished; the next text starts on a new line.
+
+Give a line a `tag` to keep adding to it while other output is written below it:
+
+```csharp
+console.Output(new WriteEventArgs("Import ", tag: "import"));
+console.Output(new WriteEventArgs("Something else"));
+console.Output(new WriteEventArgs(".", lineFeed: false, tag: "import")); // Import .
+```
+
+When a line that is continued reaches the buffer width, the lines below it are pushed down.
+
+Changed in 4.5: text without a line feed was written at the cursor, which put it inside the prompt, and the next line overwrote it. A tagged line that wrapped overwrote the lines below it, and could throw `KeyNotFoundException` when it had scrolled out of the buffer.
+
 ## Text written to System.Console
 
 The consoles that wrap `System.Console` (all of the above except `NullConsole`) take over its standard output and standard error. Text written with `Console.Write`, `Console.WriteLine` or `Console.Error.WriteLine`, by your code or by a library, goes through the console like any other output instead of breaking into the prompt. Standard error is shown at the `Error` level.
+
+`Console.Write` leaves its line open in the same way, separately from output that is written to the console object. Changed in 4.5: text after a `Console.WriteLine` continued on the line that had just been ended.
 
 ## Redirected standard input
 

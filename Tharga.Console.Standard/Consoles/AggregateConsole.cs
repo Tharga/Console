@@ -37,6 +37,20 @@ namespace Tharga.Console.Consoles
                 console.Initiate(enumerable);
         }
 
+        internal override void BeginInput()
+        {
+            base.BeginInput();
+            foreach (var console in _consoles)
+                console.BeginInput();
+        }
+
+        internal override void EndInput()
+        {
+            foreach (var console in _consoles)
+                console.EndInput();
+            base.EndInput();
+        }
+
         public override void Output(IOutput output)
         {
             foreach (var console in _consoles)

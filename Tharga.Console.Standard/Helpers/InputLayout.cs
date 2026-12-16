@@ -11,5 +11,8 @@ namespace Tharga.Console.Helpers
         }
 
         public int CursorLineOffset { get; set; }
+
+        // True while a prompt or a query is waiting for its entry.
+        public bool IsActive { get; set; }
     }
 }

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using Tharga.Console.Consoles.Base;
 using Tharga.Console.Entities;
 using Tharga.Console.Interfaces;
 
@@ -261,7 +262,7 @@ namespace Tharga.Console.Helpers
             return Task.Run(() => { WriteLine(buffer, index, count); });
         }
 
-        private void WriteStuff(string value, bool lineFeed, string tag = "Intercept")
+        private void WriteStuff(string value, bool lineFeed, string tag = ConsoleBase.InterceptTag)
         {
             _console.Output(new WriteEventArgs(value ?? string.Empty, _outputLevel, lineFeed: lineFeed, tag: tag));
         }
