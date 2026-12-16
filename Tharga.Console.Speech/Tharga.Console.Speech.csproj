@@ -36,8 +36,8 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="System.Speech" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'" />
-	  <PackageReference Include="System.Speech" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+	  <PackageReference Include="System.Speech" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
+	  <PackageReference Include="System.Speech" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
 	</ItemGroup>
 
 	<ItemGroup>
