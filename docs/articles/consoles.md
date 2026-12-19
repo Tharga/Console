@@ -47,9 +47,43 @@ console.OutputDefault("Plain text, no level.");
 
 The `OutputLevel` enum (passed via `WriteEventArgs` to event subscribers) is the same enum the colored output uses, so subscribers can branch on severity.
 
+## Where output goes on the screen
+
+Output never lands in the prompt. The prompt and whatever has been typed move down, and the output is written above them:
+
+- **With a line feed** (the default), the output is a line of its own.
+- **Without a line feed** (`new WriteEventArgs(text, lineFeed: false)`), the output starts a line that the next output without a line feed continues, which is what a progress indicator needs. Output with a line feed ends that line.
+- **With a tag** (`new WriteEventArgs(text, tag: "progress")`), the line can be updated later: output with the same tag and no line feed is added to the end of that line, wherever it is on the screen by then. If the update needs more lines, everything below the tagged line moves down instead of being overwritten.
+
+```csharp
+console.Output(new WriteEventArgs("Downloading", tag: "download"));
+console.OutputInformation("Other output can arrive in between.");
+console.Output(new WriteEventArgs(" 50%", lineFeed: false, tag: "download"));
+```
+
+Changed in 4.5: output without a line feed and without a tag used to be written at the cursor, which during a prompt is inside the input line. An update to a tagged line that wrapped onto a new line overwrote the line below it when other output had been written in between.
+
 ## Text written to System.Console
 
 The consoles that wrap `System.Console` (all of the above except `NullConsole`) take over its standard output and standard error. Text written with `Console.Write`, `Console.WriteLine` or `Console.Error.WriteLine`, by your code or by a library, goes through the console like any other output instead of breaking into the prompt. Standard error is shown at the `Error` level.
+
+As on a plain console, `Console.Write` continues where the previous write ended, and `Console.WriteLine` ends the line, so `Console.Write("a"); Console.WriteLine("b");` shows `ab` on one line. Output from other sources that arrives in between is written below that line and does not interrupt it.
+
+Changed in 4.5: `Console.WriteLine("abc"); Console.Write(".");` used to show `abc.` on one line, and `Console.Write("a"); Console.WriteLine("b");` showed `a` and `b` on separate lines.
+
+## Voice input
+
+`VoiceConsole` listens through the default microphone and hands what it recognises to the input, as if it had been typed. What it listens for follows what the input is reading:
+
+| The input reads | Say |
+|---|---|
+| The command prompt | A command, for example `help` or `some list`. |
+| A query with options | One of the options, `Tab` to step through them, or `Cancel` or `Escape`. |
+| A query for free text | Any words, or `Cancel` or `Escape`. |
+
+Listening stops when the command engine stops or the console is disposed. With `OnlyActiveWhenInFocus`, speech is ignored while the console window does not have focus. With `UseOutputSound`, the console says back what it recognised, and does not listen while it speaks.
+
+Changed in 4.5: the console used to listen for commands only, also while a query was waiting, and kept listening after the engine stopped. `UseOutputSound` used to be on by default and listed the installed voices and spoke a greeting; it is now off by default and confirms what was recognised.
 
 ## Redirected standard input
 

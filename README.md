@@ -385,8 +385,9 @@ Swallows all inputs and outputs. Reading a key waits until the read is cancelled
 ### AggregateConsole
 Merge serveral consoles together and use them all. For instance *ClientConsole* and *EventConsole* in combination.
 
-### VoiceConsole (*Under development*)
-Use voice commands to control the application.
+### VoiceConsole
+Use your voice to control the application (Windows only, in nuget *Tharga.Console.Speech*). Say a command at the prompt. During a query with options, say an option, *Tab*, *Cancel* or *Escape*. During a query for free text, say the text, *Cancel* or *Escape*.
+Set *UseOutputSound* to have the console say back what it recognised, and *OnlyActiveWhenInFocus* to ignore speech while the window does not have focus.
 
 
 ## Building Console Commands

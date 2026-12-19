@@ -34,10 +34,10 @@ namespace Tharga.Console.Tests
             //Act
             console1.Output(new WriteEventArgs("A", lineFeed: false));
 
-            //Assert
-            console1.CursorLeft.Should().Be(1);
+            //Assert: output without a line feed is laid out above the input like other output, so the cursor moves below it.
+            console1.CursorLeft.Should().Be(0);
             console2.CursorLeft.Should().Be(0);
-            console1.CursorTop.Should().Be(0);
+            console1.CursorTop.Should().Be(1);
             console2.CursorTop.Should().Be(0);
         }
 

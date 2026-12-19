@@ -67,6 +67,11 @@ namespace Tharga.Console.Helpers
             _buffer.Add(new ConsoleKeyInfo((char)13, ConsoleKey.Enter, false, false, false));
         }
 
+        internal void Press(ConsoleKeyInfo key)
+        {
+            _buffer.Add(key);
+        }
+
         private static ConsoleKey GetConsoleKey(char character)
         {
             if (character >= '0' && character <= '9') return ConsoleKey.D0 + (character - '0');

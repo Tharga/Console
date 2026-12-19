@@ -728,7 +728,6 @@ namespace SampleCoreConsole
         {
             Task.Run(() =>
             {
-                // Known issue: the dots overwrite what is underneath instead of pushing it down. See #58.
                 for (var i = 0; i < 100; i++)
                 {
                     Thread.Sleep(100);

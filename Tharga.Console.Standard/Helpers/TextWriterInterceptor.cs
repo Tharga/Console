@@ -17,6 +17,8 @@ namespace Tharga.Console.Helpers
         private readonly IConsole _console;
         private readonly IConsoleManager _consoleWriter;
         private readonly OutputLevel _outputLevel;
+        private readonly string _tag;
+        private bool _lineOpen;
 
         private const bool _writeLineFeed = false;
 
@@ -27,6 +29,7 @@ namespace Tharga.Console.Helpers
             _consoleWriter = consoleWriter;
             _console = console;
             _outputLevel = standardError ? OutputLevel.Error : OutputLevel.Default;
+            _tag = standardError ? "InterceptError" : "Intercept";
 
             if (standardError)
                 System.Console.SetError(this);
@@ -261,9 +264,21 @@ namespace Tharga.Console.Helpers
             return Task.Run(() => { WriteLine(buffer, index, count); });
         }
 
-        private void WriteStuff(string value, bool lineFeed, string tag = "Intercept")
+        // As on a plain console, the next write continues where the previous one ended: a write leaves its line open, a write line ends it.
+        private void WriteStuff(string value, bool lineFeed)
         {
-            _console.Output(new WriteEventArgs(value ?? string.Empty, _outputLevel, lineFeed: lineFeed, tag: tag));
+            value = value ?? string.Empty;
+            lock (CommandEngine.SyncRoot)
+            {
+                if (_lineOpen)
+                    _console.Output(new WriteEventArgs(value, _outputLevel, lineFeed: false, tag: _tag));
+                else if (lineFeed)
+                    _console.Output(new WriteEventArgs(value, _outputLevel));
+                else
+                    _console.Output(new WriteEventArgs(value, _outputLevel, tag: _tag));
+
+                _lineOpen = !lineFeed;
+            }
         }
     }
 }
