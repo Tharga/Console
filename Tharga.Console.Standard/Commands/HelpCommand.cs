@@ -2,19 +2,20 @@ using System;
 using System.Collections.Generic;
 using Tharga.Console.Commands.Base;
 using Tharga.Console.Entities;
+using Tharga.Console.Interfaces;
 
 namespace Tharga.Console.Commands
 {
     internal class HelpCommand : ActionCommandBase
     {
-        private readonly CommandEngine _commandEngine;
+        private readonly IConsole _console;
         private readonly List<HelpLine> _helpLines = new List<HelpLine>();
         private readonly HashSet<HelpLine> _titleLines = new HashSet<HelpLine>();
 
-        internal HelpCommand(CommandEngine commandEngine)
+        internal HelpCommand(IConsole console)
             : base("help", "Displays helpt text.")
         {
-            _commandEngine = commandEngine;
+            _console = console;
         }
 
         public override void Invoke(string[] param)
@@ -23,11 +24,11 @@ namespace Tharga.Console.Commands
             {
                 if (_titleLines.Contains(helpLine))
                 {
-                    _commandEngine.RootCommand.Console.Output(new WriteEventArgs(helpLine.Text, OutputLevel.Title));
+                    _console.Output(new WriteEventArgs(helpLine.Text, OutputLevel.Title));
                     continue;
                 }
 
-                _commandEngine.RootCommand.Console.Output(new WriteEventArgs(helpLine.Text, OutputLevel.Help, helpLine.CanExecute() ? helpLine.ForeColor : ConsoleColor.DarkGray));
+                _console.Output(new WriteEventArgs(helpLine.Text, OutputLevel.Help, helpLine.CanExecute() ? helpLine.ForeColor : ConsoleColor.DarkGray));
             }
         }
 

@@ -31,8 +31,8 @@ namespace Tharga.Console.Commands.Base
             Description = description ?? $"Command that manages {name}.";
         }
 
-        protected override CancellationToken CancellationToken => RootCommand.CommandEngine.CancellationToken;
-        protected override IInputManager InputManager => RootCommand.CommandEngine.InputManager;
+        protected override CancellationToken CancellationToken => RootCommand.Session.CancellationToken;
+        protected override IInputManager InputManager => RootCommand.Session.InputManager;
 
         public abstract void Invoke(string[] param);
 
@@ -86,7 +86,7 @@ namespace Tharga.Console.Commands.Base
 
         protected ConsoleKeyInfo QueryKey()
         {
-            return RootCommand.Console.ReadKey(RootCommand.CommandEngine.CancellationToken);
+            return RootCommand.Console.ReadKey(RootCommand.Session.CancellationToken);
         }
 
         protected void Output(string message, OutputLevel level)

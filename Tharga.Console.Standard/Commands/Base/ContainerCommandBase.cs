@@ -10,6 +10,9 @@ namespace Tharga.Console.Commands.Base
 {
     public abstract class ContainerCommandBase : CommandBase, IContainerCommand
     {
+        private const string DetailsKeyword = "details";
+        private const string DetailsSuffix = " " + DetailsKeyword;
+
         private readonly List<ICommand> _subCommands = new List<ICommand>();
         protected readonly List<Tuple<Type, Type>> SubCommandTypes = new List<Tuple<Type, Type>>();
 
@@ -91,23 +94,50 @@ namespace Tharga.Console.Commands.Base
 
         protected override ICommand GetHelpCommand(string paramList)
         {
-            var helpCommand = new HelpCommand(RootCommand.CommandEngine);
-
-            var showHidden = true;
-            var command = this as ICommand;
-            var subCommand = paramList?.Trim();
-            string parentReason = null;
-            if (paramList != " details")
+            if (paramList == DetailsSuffix)
             {
-                showHidden = false;
-                command = GetSubCommand(paramList, out subCommand, out _, out parentReason);
+                return BuildHelpCommand(this, true, null, true);
             }
 
+            var command = GetSubCommand(paramList, out var subCommand, out _, out var parentReason);
             if (command == null)
             {
-                helpCommand.AddLine($"There is no command named '{paramList?.Replace(" details", "")}', cannot help with that.", foreColor: ConsoleColor.Yellow);
-                return helpCommand;
+                return BuildUnknownCommandHelp(paramList?.Replace(DetailsSuffix, string.Empty));
             }
+
+            return BuildHelpCommand(command, subCommand != null && subCommand.EndsWith(DetailsKeyword), parentReason, false);
+        }
+
+        private ICommand GetHelpCommand(string[] path)
+        {
+            var command = FindCommand(path);
+            return command == null
+                ? BuildUnknownCommandHelp(path.ToParamString())
+                : BuildHelpCommand(command, false, null, false);
+        }
+
+        private ICommand FindCommand(IEnumerable<string> path)
+        {
+            ICommand command = this;
+            foreach (var name in path)
+            {
+                command = (command as ContainerCommandBase)?.GetCommand(name);
+                if (command == null) return null;
+            }
+
+            return command;
+        }
+
+        private HelpCommand BuildUnknownCommandHelp(string name)
+        {
+            var helpCommand = new HelpCommand(RootCommand.Console);
+            helpCommand.AddLine($"There is no command named '{name}', cannot help with that.", foreColor: ConsoleColor.Yellow);
+            return helpCommand;
+        }
+
+        private HelpCommand BuildHelpCommand(ICommand command, bool details, string parentReason, bool showHidden)
+        {
+            var helpCommand = new HelpCommand(RootCommand.Console);
 
             if (command.Name == "root")
             {
@@ -126,7 +156,7 @@ namespace Tharga.Console.Commands.Base
                 reasonMessage = parentReason;
             }
 
-            if (subCommand != null && subCommand.EndsWith("details"))
+            if (details)
             {
                 if (!string.IsNullOrEmpty(reasonMessage))
                 {
@@ -292,14 +322,14 @@ namespace Tharga.Console.Commands.Base
 
             if (string.Compare("help", name, StringComparison.CurrentCultureIgnoreCase) == 0)
             {
-                return GetHelpCommand(subCommand + " details");
+                return GetHelpCommand(subCommand + DetailsSuffix);
             }
             else if (entry.EndsWith("-?") || entry.EndsWith("/?") || entry.EndsWith("--help"))
             {
                 entry = entry.Replace("-?", string.Empty);
                 entry = entry.Replace("/?", string.Empty);
                 entry = entry.Replace("--help", string.Empty);
-                return GetHelpCommand(entry.Trim() + " details");
+                return GetHelpCommand(entry.Trim() + DetailsSuffix);
             }
 
             //Look for a command registered in current list
@@ -326,20 +356,20 @@ namespace Tharga.Console.Commands.Base
 
         public override void Invoke(string[] param)
         {
-            var paramList = param.ToParamString();
+            var path = (param ?? Array.Empty<string>()).Where(x => !string.IsNullOrEmpty(x)).ToArray();
 
             if (!CanExecute(out var reasonMessage))
             {
                 OutputWarning(GetCanExecuteFailMessage(reasonMessage));
-                GetHelpCommand(paramList).Invoke(param);
+                GetHelpCommand(path).Invoke(param);
             }
-            else if (string.IsNullOrEmpty(paramList))
+            else if (path.Length == 0)
             {
-                GetHelpCommand(paramList).Invoke(param);
+                GetHelpCommand(path).Invoke(param);
             }
             else
             {
-                OutputWarning($"Unknown sub command '{paramList}', for {Name}.");
+                OutputWarning($"Unknown sub command '{path.ToParamString()}', for {Name}.");
             }
         }
 

@@ -15,7 +15,7 @@ namespace Tharga.Console.Commands;
 /// A <see cref="ClientConsole"/> that also takes voice input. Say a command at the prompt. During a query with options, say an option,
 /// or Tab, Cancel or Escape. During a query for free text, say the text, or Cancel or Escape. Windows only.
 /// </summary>
-public class VoiceConsole : ClientConsole
+public class VoiceConsole : ClientConsole, IListeningConsole
 {
     private readonly VoiceConsoleConfiguration _consoleConfiguration;
     private readonly CancellationTokenSource _disposed = new();
@@ -35,11 +35,13 @@ public class VoiceConsole : ClientConsole
     }
 
     /// <summary>
-    /// Starts listening. Listening stops when the command engine stops or the console is disposed.
+    /// Starts listening for the commands of <paramref name="rootCommand"/>. The command engine calls this when it starts.
+    /// Listening stops when the command engine stops or the console is disposed.
     /// </summary>
-    public override void Attach(CommandEngine commandEngine)
+    public void StartListening(IRootCommand rootCommand, CancellationToken stopToken)
     {
-        if (_voiceInput != null || commandEngine == null) return;
+        if (_voiceInput != null || rootCommand == null) return;
+        _rootCommand = rootCommand;
 
         SystemSpeechRecognizer recognizer;
         try
@@ -55,7 +57,7 @@ public class VoiceConsole : ClientConsole
         var speechOutput = _consoleConfiguration.UseOutputSound ? new SystemSpeechOutput() : null;
         _voiceInput = new VoiceInput(recognizer, new KeyInputEngineVoiceKeys(ConsoleManager.KeyInputEngine), GetCommands, IsListening, text => speechOutput?.Speak(text));
 
-        var listening = CancellationTokenSource.CreateLinkedTokenSource(commandEngine.CancellationToken, _disposed.Token);
+        var listening = CancellationTokenSource.CreateLinkedTokenSource(stopToken, _disposed.Token);
         Task.Run(() =>
         {
             try
@@ -73,11 +75,6 @@ public class VoiceConsole : ClientConsole
                 listening.Dispose();
             }
         });
-    }
-
-    public override void Attach(IRootCommand rootCommand)
-    {
-        _rootCommand = rootCommand;
     }
 
     private IEnumerable<string> GetCommands()

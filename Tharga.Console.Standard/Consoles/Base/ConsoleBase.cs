@@ -41,10 +41,12 @@ namespace Tharga.Console.Consoles.Base
         public int BufferWidth => ConsoleManager.BufferWidth;
         public int BufferHeight => ConsoleManager.BufferHeight;
 
+        [Obsolete(Constants.AttachObsoleteMessage)]
         public virtual void Attach(CommandEngine commandEngine)
         {
         }
 
+        [Obsolete(Constants.AttachObsoleteMessage)]
         public virtual void Attach(IRootCommand command)
         {
         }
