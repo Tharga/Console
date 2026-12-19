@@ -12,6 +12,7 @@ namespace Tharga.Console.Consoles.Base
 {
     public abstract class ConsoleBase : IConsole
     {
+        private const string OpenLineTag = "\0OpenLine";
         internal readonly IConsoleManager ConsoleManager;
         internal InputLayout InputLayout { get; } = new InputLayout();
         private readonly List<OutputLevel> _mutedTypes = new List<OutputLevel>();
@@ -69,45 +70,88 @@ namespace Tharga.Console.Consoles.Base
             ConsoleManager.SetCursorPosition(left, top);
         }
 
-        // Writes at the cursor without moving the input buffer. See #58.
-        private void Write(string value, OutputLevel level, ConsoleColor? textColor, ConsoleColor? textBackgroundColor)
+        private void WriteAtCursor(string value, bool lineFeed, OutputLevel level, ConsoleColor? textColor, ConsoleColor? textBackgroundColor)
         {
-            ColorManager(level, textColor, textBackgroundColor, () => WriteEx(value));
+            var atLastLine = lineFeed && IsCursorOnLastLine();
+            ColorManager(level, textColor, textBackgroundColor, () => WriteRaw(value, lineFeed));
+            if (atLastLine) ShiftTaggedLines(1);
         }
 
-        private void WriteLine(string value, OutputLevel level = OutputLevel.Default, ConsoleColor? textColor = null, ConsoleColor? textBackgroundColor = null)
+        private Location WriteAboveInput(string value, OutputLevel level, ConsoleColor? textColor, ConsoleColor? textBackgroundColor)
         {
-            if (value == null)
-            {
-                var atLastLine = IsCursorOnLastLine();
-                ConsoleManager?.WriteLine(null);
-                if (atLastLine) ShiftTaggedLines(1);
-                return;
-            }
-
             var linesToInsert = GetLineCount(value);
             var inputBufferLines = InputLayout.CurrentBufferLineCount;
-            var intCursorLineOffset = MoveCursorUp();
+            var cursorLineOffset = MoveCursorUp();
             var cursorLocation = MoveInputBufferDown(linesToInsert, inputBufferLines);
-
-            //NOTE: At this point, the buffer is moved down. The cursor is ready to output the 'value' to be written.
-            //When done the buffer (ie '> ') should still be visible, and the cursor should be moved in position
+            var endOfText = new Location(0, CursorTop).Move(ConsoleManager, value);
 
             ColorManager(level, textColor, textBackgroundColor, () =>
             {
-                var corr = 0;
-                var t1 = CursorTop; //NOTE: The actual cursor location after insert... should normally be one line above the input buffer location, but if the output is exactly the sise of the width, then the buffer would have beend moved down one line too low. In this case the buffer should not moved vertically. This is calculated by the corr value.
+                // Text exactly as wide as the buffer leaves the cursor one line lower than counted, and the input must not move for it.
+                var correction = 0;
+                var topBeforeWrite = CursorTop;
                 try
                 {
                     WriteLineEx(value, level);
-                    corr = CursorTop - t1 - linesToInsert;
+                    correction = CursorTop - topBeforeWrite - linesToInsert;
                 }
                 finally
                 {
-                    RestoreCursor(cursorLocation.Left, intCursorLineOffset - corr);
+                    RestoreCursor(cursorLocation.Left, cursorLineOffset - correction);
                     OnLinesInsertedEvent(linesToInsert);
                 }
             });
+
+            return endOfText;
+        }
+
+        private void UpdateTaggedLine(string tag, Location location, string value, OutputLevel level, ConsoleColor? textColor, ConsoleColor? textBackgroundColor)
+        {
+            var addedLines = location.Move(ConsoleManager, value).Top - location.Top;
+            if (addedLines > 0)
+            {
+                var scrolled = InsertLinesAfter(location.Top, addedLines);
+                location = new Location(location.Left, location.Top - scrolled);
+                if (location.Top < 0)
+                {
+                    _tagLocalLocation[tag] = WriteAboveInput(value, level, textColor, textBackgroundColor);
+                    return;
+                }
+            }
+
+            var cursor = new Location(CursorLeft, CursorTop);
+            SetCursorPosition(location.Left, location.Top);
+            ColorManager(level, textColor, textBackgroundColor, () => WriteRaw(value, false));
+            _tagLocalLocation[tag] = new Location(CursorLeft, CursorTop);
+            SetCursorPosition(cursor.Left, cursor.Top);
+        }
+
+        // Makes room for a tagged line that grows: everything below it, the input included, moves down. Returns how far the screen scrolled to make the room.
+        private int InsertLinesAfter(int top, int lineCount)
+        {
+            var cursorLeft = CursorLeft;
+            var cursorTop = CursorTop;
+            var bottom = cursorTop - InputLayout.CursorLineOffset + InputLayout.CurrentBufferLineCount - 1;
+
+            var scrolled = Math.Max(0, bottom + lineCount - (BufferHeight - 1));
+            if (scrolled > 0)
+            {
+                SetCursorPosition(BufferWidth - 1, BufferHeight - 1);
+                for (var i = 0; i < scrolled; i++)
+                    ConsoleManager?.WriteLine(null);
+                ShiftTaggedLines(scrolled);
+                top -= scrolled;
+                bottom -= scrolled;
+                cursorTop -= scrolled;
+            }
+
+            if (bottom > top)
+                MoveBufferArea(0, top + 1, BufferWidth, bottom - top, 0, top + 1 + lineCount);
+
+            _tagLocalLocation = _tagLocalLocation.ToDictionary(x => x.Key, x => x.Value.Top > top ? new Location(x.Value.Left, x.Value.Top + lineCount) : x.Value);
+            SetCursorPosition(cursorLeft, cursorTop + lineCount);
+            OnLinesInsertedEvent(lineCount);
+            return scrolled;
         }
 
         private void ColorManager(OutputLevel level, ConsoleColor? textColor, ConsoleColor? textBackgroundColor, Action action)
@@ -234,44 +278,31 @@ namespace Tharga.Console.Consoles.Base
             KeyReadEvent?.Invoke(this, e);
         }
 
-        private void WriteEx(string value)
+        // Every character any console writes goes through here.
+        private void WriteRaw(string value, bool lineFeed)
         {
+            if (ConsoleManager == null) return;
+
             if (ConsoleManager.ForegroundColor == ConsoleManager.BackgroundColor)
             {
                 ConsoleManager.ForegroundColor = ConsoleManager.ForegroundColor != ConsoleColor.Black ? ConsoleColor.Black : ConsoleColor.White;
             }
 
-            ConsoleManager?.Write(value);
+            if (lineFeed)
+                ConsoleManager.WriteLine(value);
+            else
+                ConsoleManager.Write(value);
         }
 
         protected internal virtual Location WriteLineEx(string value, OutputLevel level)
         {
-            if (ConsoleManager.ForegroundColor == ConsoleManager.BackgroundColor)
-            {
-                ConsoleManager.ForegroundColor = ConsoleManager.ForegroundColor != ConsoleColor.Black ? ConsoleColor.Black : ConsoleColor.White;
-            }
-
-            var lines = value.Split('\n');
             var endOfTextLocation = new Location(CursorLeft, CursorTop);
-            foreach (var line in lines)
+            foreach (var line in value.Split('\n'))
             {
-                var r = line.Length % BufferWidth;
-                if (r == 0)
-                {
-                    if (string.IsNullOrEmpty(line))
-                    {
-                        ConsoleManager?.WriteLine(line);
-                    }
-                    else
-                    {
-                        ConsoleManager?.Write(line);
-                        endOfTextLocation = new Location(CursorLeft, CursorTop);
-                    }
-                }
-                else
-                {
-                    ConsoleManager?.WriteLine(line);
-                }
+                // A line exactly as wide as the buffer already moves the cursor to the next line, so it takes no line feed of its own.
+                var fillsWholeLines = line.Length % BufferWidth == 0 && !string.IsNullOrEmpty(line);
+                WriteRaw(line, !fillsWholeLines);
+                if (fillsWholeLines) endOfTextLocation = new Location(CursorLeft, CursorTop);
             }
             OnLineWrittenEvent(new LineWrittenEventArgs(value, level));
             return endOfTextLocation;
@@ -423,74 +454,44 @@ namespace Tharga.Console.Consoles.Base
 
         public virtual void Output(string message, OutputLevel outputLevel)
         {
-	        Output(new WriteEventArgs(message, outputLevel));
-		}
+            Output(new WriteEventArgs(message, outputLevel));
+        }
 
-		public virtual void Output(IOutput output)
+        /// <summary>
+        /// Writes output. The input's own echo is written at the cursor. Everything else is laid out above the input, which moves down to make room:
+        /// with a line feed as a line of its own, and without one as the start of a line that the next output without a line feed continues.
+        /// A tag names a line that output with the same tag and no line feed updates in place, wherever it is on the screen by then.
+        /// </summary>
+        public virtual void Output(IOutput output)
         {
             if (output == null) throw new ArgumentNullException(nameof(output), "No output parameter provided.");
 
-            if (_mutedTypes?.Contains(output.OutputLevel) ?? false) return;
+            var echo = output is InputEcho;
+            if (!echo && (_mutedTypes?.Contains(output.OutputLevel) ?? false)) return;
 
-            var textColor = output.TextColor; // ?? ConsoleColor.White;
-            var textBackgroundColor = output.TextBackgroundColor;
-            var tag = output.Tag ?? string.Empty;
-            var outputLevel = output.OutputLevel;
             var message = output.TrunkateSingleLine ? (output.Message?.Truncate(BufferWidth) ?? string.Empty) : output.Message;
 
             lock (CommandEngine.SyncRoot)
             {
-                if (string.IsNullOrEmpty(tag))
+                if (echo)
                 {
-                    if (output.LineFeed)
-                    {
-                        WriteLine(message, outputLevel, textColor, textBackgroundColor);
-                    }
-                    else
-                    {
-                        Write(message, outputLevel, textColor, output.TextBackgroundColor);
-                    }
+                    WriteAtCursor(message, output.LineFeed, output.OutputLevel, output.TextColor, output.TextBackgroundColor);
+                    return;
                 }
-                else
-                {
-                    if (output.LineFeed)
-                    {
-                        var location = new Location(0, CursorTop).Move(ConsoleManager, message);
-                        WriteLine(message, outputLevel, textColor, textBackgroundColor);
-                        SetLocation(tag, location);
-                    }
-                    else
-                    {
-                        if (!_tagLocalLocation.ContainsKey(tag))
-                        {
-                            var location = new Location(0, CursorTop).Move(ConsoleManager, message);
-                            WriteLine(message, outputLevel, textColor, textBackgroundColor);
-                            SetLocation(tag, location);
-                        }
-                        else
-                        {
-                            var prognosis = _tagLocalLocation[tag].Move(ConsoleManager, message);
-                            for (var i = 0; i < prognosis.Top - _tagLocalLocation[tag].Top; i++)
-                            {
-                                WriteLine(string.Empty);
-                            }
 
-                            var cursor = new Location(CursorLeft, CursorTop);
-                            SetCursorPosition(_tagLocalLocation[tag].Left, _tagLocalLocation[tag].Top);
-                            Write(message, outputLevel, textColor, output.TextBackgroundColor);
-                            _tagLocalLocation[tag] = new Location(CursorLeft, CursorTop);
-                            SetCursorPosition(cursor.Left, cursor.Top);
-                        }
-                    }
+                message = message ?? string.Empty;
+                var tag = string.IsNullOrEmpty(output.Tag) ? (output.LineFeed ? null : OpenLineTag) : output.Tag;
+                if (tag == null) _tagLocalLocation.Remove(OpenLineTag);
+
+                if (!output.LineFeed && _tagLocalLocation.TryGetValue(tag, out var location))
+                {
+                    UpdateTaggedLine(tag, location, message, output.OutputLevel, output.TextColor, output.TextBackgroundColor);
+                    return;
                 }
+
+                var endOfText = WriteAboveInput(message, output.OutputLevel, output.TextColor, output.TextBackgroundColor);
+                if (tag != null) _tagLocalLocation[tag] = endOfText;
             }
-        }
-
-        private void SetLocation(string tag, Location location)
-        {
-            // The indexer already adds when the key is absent and replaces when
-            // it is present, so the ContainsKey probe was a redundant lookup.
-            _tagLocalLocation[tag] = location;
         }
 
         public void OutputError(Exception exception, bool includeStackTrace = false, string prefix = null)
