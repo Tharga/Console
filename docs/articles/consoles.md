@@ -85,6 +85,8 @@ Listening stops when the command engine stops or the console is disposed. With `
 
 Changed in 4.5: the console used to listen for commands only, also while a query was waiting, and kept listening after the engine stopped. `UseOutputSound` used to be on by default and listed the installed voices and spoke a greeting; it is now off by default and confirms what was recognised.
 
+Changed in 4.6: listening starts when `CommandEngine.Start` runs. It used to start when the engine was created.
+
 ## Redirected standard input
 
 The consoles that wrap `System.Console` read keys with `Console.ReadKey`, which cannot read from redirected standard input (piped input, many CI jobs and services). When keys cannot be read, the prompt or query ends with an error that says so, and `CommandEngine.Start` writes it and returns. Pass the commands as program arguments in that case.
@@ -98,3 +100,17 @@ All console implementations implement `IDisposable`. Wrap them in `using` (top-l
 ## Plugging in your own
 
 Implement `IConsole` and the matching `IConsoleManager` if you need full control. The simpler path is to subclass `ConsoleBase` — it already implements the public surface, and you only need to wire the underlying input/output. The in-repo `TestConsole` (in `Tharga.Console.Tests`) is a 15-line example you can copy.
+
+A console that takes input from somewhere other than the keyboard, as `VoiceConsole` does, also implements `IListeningConsole`. When the engine starts, it calls `StartListening` with the root command, whose command tree says what to listen for, and a token that is cancelled when the engine stops:
+
+```csharp
+public class MyConsole : ClientConsole, IListeningConsole
+{
+    public void StartListening(IRootCommand rootCommand, CancellationToken stopToken)
+    {
+        // Start reading the other source here, and stop when stopToken is cancelled.
+    }
+}
+```
+
+Changed in 4.6: `IConsole.Attach(CommandEngine)` and `IConsole.Attach(IRootCommand)` are obsolete. The engine still calls them, so an override keeps working until they are removed in version 5. Move the code to `IListeningConsole.StartListening`.
