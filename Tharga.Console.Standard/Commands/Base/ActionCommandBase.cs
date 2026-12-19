@@ -62,7 +62,7 @@ namespace Tharga.Console.Commands.Base
 
         protected override ICommand GetHelpCommand(string paramList)
         {
-            var helpCommand = new HelpCommand(RootCommand.CommandEngine);
+            var helpCommand = new HelpCommand(RootCommand.Console);
             if (HelpText.Any())
             {
                 helpCommand.AddTitle($"Help for command {Name}.");

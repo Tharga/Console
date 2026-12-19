@@ -37,8 +37,13 @@ namespace Tharga.Console
             _cancellationTokenSource = cancellationTokenSource ?? new CancellationTokenSource();
             RootCommand.RequestCloseEvent += (sender, e) => { Stop(); };
 
-            var rc = RootCommand as RootCommandBase;
-            rc?.Initiate(this);
+            if (RootCommand is RootCommandBase rootCommandBase)
+            {
+                rootCommandBase.Begin(new CommandSession(CancellationToken, InputManager));
+#pragma warning disable CS0618
+                RootCommand.Console.Attach(this);
+#pragma warning restore CS0618
+            }
         }
 
         public IRootCommand RootCommand { get; }
@@ -59,6 +64,8 @@ namespace Tharga.Console
                 _commandMode = commands.Count > 0;
 
                 var commandIndex = 0;
+
+                (RootCommand.Console as IListeningConsole)?.StartListening(RootCommand, CancellationToken);
 
                 if (TaskRunners != null)
                 {

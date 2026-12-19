@@ -12,7 +12,7 @@ namespace Tharga.Console.Commands.Base
     public abstract class RootCommandBase : ContainerCommandBase, IRootCommand
     {
         public IConsole Console { get; }
-        internal CommandEngine CommandEngine;
+        internal CommandSession Session { get; private set; }
         private ICommandResolver _commandResolver;
 
         public event EventHandler<EventArgs> RequestCloseEvent;
@@ -33,7 +33,9 @@ namespace Tharga.Console.Commands.Base
 
             WriteEvent += OnOutputEvent;
 
+#pragma warning disable CS0618
             console.Attach(this);
+#pragma warning restore CS0618
         }
 
         protected RootCommandBase(IConsole console, ICommandResolver commandResolver)
@@ -229,13 +231,19 @@ namespace Tharga.Console.Commands.Base
             return false;
         }
 
+        [Obsolete("The command engine attaches the root command when it is created. This member is removed in version 5.")]
         protected internal void Initiate(CommandEngine commandEngine)
         {
-            CommandEngine = commandEngine;
-            Attach(this, null);
+            Begin(new CommandSession(commandEngine.CancellationToken, commandEngine.InputManager));
+#pragma warning disable CS0618
+            Console.Attach(commandEngine);
+#pragma warning restore CS0618
+        }
 
-            var console = commandEngine.RootCommand.Console;
-            console?.Attach(commandEngine);
+        internal void Begin(CommandSession session)
+        {
+            Session = session;
+            Attach(this, null);
         }
     }
 }
