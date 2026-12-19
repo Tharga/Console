@@ -95,6 +95,30 @@ namespace Tharga.Console.Helpers
 
         public T ReadLine<T>(CommandTreeNode<T> selection, bool allowEscape)
         {
+            var console = _console as ConsoleBase;
+            console?.OnInputStateChanged(GetInputState(selection));
+            try
+            {
+                return ReadEntry(selection, allowEscape);
+            }
+            finally
+            {
+                console?.OnInputStateChanged(InputState.None);
+            }
+        }
+
+        internal InputState GetInputState<T>(CommandTreeNode<T> selection)
+        {
+            if (_paramName == Constants.Prompt) return new InputState(InputKind.Prompt, null);
+
+            var options = selection?.Subs.Select(x => x.Value).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            return _passwordChar == null && options?.Length > 0
+                ? new InputState(InputKind.Options, options)
+                : new InputState(InputKind.Free, null);
+        }
+
+        private T ReadEntry<T>(CommandTreeNode<T> selection, bool allowEscape)
+        {
             _inputBuffer = new InputBuffer();
             _inputBuffer.InputBufferChangedEvent += InputBufferChangedEvent;
 

@@ -3,142 +3,74 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Speech.Recognition;
+using System.Threading;
 using System.Threading.Tasks;
 using Tharga.Console.Consoles;
 using Tharga.Console.Interfaces;
-using System.Speech.Synthesis;
+using Tharga.Console.Voice;
 
 namespace Tharga.Console.Commands;
 
+/// <summary>
+/// A <see cref="ClientConsole"/> that also takes voice input. Say a command at the prompt. During a query with options, say an option,
+/// or Tab, Cancel or Escape. During a query for free text, say the text, or Cancel or Escape. Windows only.
+/// </summary>
 public class VoiceConsole : ClientConsole
 {
-    private readonly SpeechRecognitionEngine _mainSpeechRecognitionEngine = new();
-    private IRootCommand _rootCommand;
     private readonly VoiceConsoleConfiguration _consoleConfiguration;
+    private readonly CancellationTokenSource _disposed = new();
+    private IRootCommand _rootCommand;
+    private VoiceInput _voiceInput;
 
     public VoiceConsole(VoiceConsoleConfiguration consoleConfiguration = null)
         : base(consoleConfiguration)
     {
-        if (_mainSpeechRecognitionEngine == null) throw new InvalidOperationException("Cannot use SpeechRecognitionEngine.");
         _consoleConfiguration = consoleConfiguration ?? new VoiceConsoleConfiguration();
-
-        _mainSpeechRecognitionEngine.EmulateRecognizeCompleted += _mainSpeechRecognitionEngine_EmulateRecognizeCompleted;
-        _mainSpeechRecognitionEngine.LoadGrammarCompleted += _mainSpeechRecognitionEngine_LoadGrammarCompleted;
-        _mainSpeechRecognitionEngine.RecognizeCompleted += _mainSpeechRecognitionEngine_RecognizeCompleted;
-        _mainSpeechRecognitionEngine.RecognizerUpdateReached += _mainSpeechRecognitionEngine_RecognizerUpdateReached;
-        _mainSpeechRecognitionEngine.SpeechRecognitionRejected += _mainSpeechRecognitionEngine_SpeechRecognitionRejected;
-        _mainSpeechRecognitionEngine.SpeechRecognized += _mainSpeechRecognitionEngine_SpeechRecognized;
+        InputStateChanged += (_, state) =>
+        {
+            var voiceInput = _voiceInput;
+            if (voiceInput != null) voiceInput.State = state;
+        };
+        DisposeEvent += (_, _) => _disposed.Cancel();
     }
 
-    private void _mainSpeechRecognitionEngine_EmulateRecognizeCompleted(object sender, EmulateRecognizeCompletedEventArgs e)
-    {
-        OutputDefault("_mainSpeechRecognitionEngine_EmulateRecognizeCompleted");
-    }
-
-    private void _mainSpeechRecognitionEngine_LoadGrammarCompleted(object sender, LoadGrammarCompletedEventArgs e)
-    {
-        OutputDefault("_mainSpeechRecognitionEngine_LoadGrammarCompleted");
-    }
-
-    private void _mainSpeechRecognitionEngine_RecognizeCompleted(object sender, RecognizeCompletedEventArgs e)
-    {
-        OutputDefault("_mainSpeechRecognitionEngine_RecognizeCompleted");
-    }
-
-    private void _mainSpeechRecognitionEngine_RecognizerUpdateReached(object sender, RecognizerUpdateReachedEventArgs e)
-    {
-        OutputDefault("_mainSpeechRecognitionEngine_RecognizerUpdateReached");
-    }
-
-    private void _mainSpeechRecognitionEngine_SpeechRecognitionRejected(object sender, SpeechRecognitionRejectedEventArgs e)
-    {
-        if (!ApplicationIsActivated() && _consoleConfiguration.OnlyActiveWhenInFocus) return;
-
-        var alternates = e.Result?.Alternates.Select(x => x.Text) ?? Array.Empty<string>();
-        OutputDefault($"_mainSpeechRecognitionEngine_SpeechRecognitionRejected: {string.Join(",", alternates)}");
-    }
-
-    private void _mainSpeechRecognitionEngine_SpeechRecognized(object sender, SpeechRecognizedEventArgs e)
-    {
-        if (!ApplicationIsActivated() && _consoleConfiguration.OnlyActiveWhenInFocus) return;
-
-        OutputInformation(e.Result.Text);
-        ConsoleManager.KeyInputEngine.Feed(e.Result.Text);
-    }
-
+    /// <summary>
+    /// Starts listening. Listening stops when the command engine stops or the console is disposed.
+    /// </summary>
     public override void Attach(CommandEngine commandEngine)
     {
-        var coreCommands = new[] { "help" };
-        var baseCommands = GetCommands(_rootCommand.SubCommands);
+        if (_voiceInput != null || commandEngine == null) return;
 
-        var commands = coreCommands.Union(baseCommands).ToArray();
-        if (Debugger.IsAttached)
-        {
-            foreach (var command in commands)
-            {
-                OutputInformation(command);
-            }
-        }
-
-        var choices = new Choices();
-        choices.Add(commands);
-        var gr = new Grammar(new GrammarBuilder(choices));
-        _mainSpeechRecognitionEngine.RequestRecognizerUpdate();
-        _mainSpeechRecognitionEngine.LoadGrammar(gr);
-
-        // Placeholder greeting until spoken feedback is designed. See #55.
-        if (_consoleConfiguration.UseOutputSound)
-        {
-            var ss = new SpeechSynthesizer();
-            var c = ss.GetInstalledVoices();
-            OutputInformation("Voices:");
-            foreach (var installedVoice in c)
-            {
-                OutputInformation($"- {installedVoice.VoiceInfo.Name}");
-            }
-
-            ss.SelectVoice(c.Last().VoiceInfo.Name);
-            ss.Speak($"Hello, I am {c.Last().VoiceInfo.Name.Replace("Microsoft ", "").Replace(" Desktop", "")}.");
-
-            //    _mainSpeechRecognitionEngine.SetInputToWaveFile("helloworld.wav");
-            //    synthesizer.Speak(builder);
-
-            //    using (var synthesizer = new SpeechSynthesizer())
-            //        builder.EndSentence();
-            //    builder.AppendText(value);
-            //    builder.StartSentence();
-
-            //    var builder = new PromptBuilder();
-            //    base.WriteLineEx(value, outputLevel);
-        }
-
+        SystemSpeechRecognizer recognizer;
         try
         {
-            _mainSpeechRecognitionEngine.SetInputToDefaultAudioDevice();
+            recognizer = new SystemSpeechRecognizer();
         }
         catch (Exception exception)
         {
             OutputError(exception);
+            return;
         }
 
-        foreach (var x in SpeechRecognitionEngine.InstalledRecognizers())
-        {
-            OutputInformation(x.Name);
-        }
+        var speechOutput = _consoleConfiguration.UseOutputSound ? new SystemSpeechOutput() : null;
+        _voiceInput = new VoiceInput(recognizer, new KeyInputEngineVoiceKeys(ConsoleManager.KeyInputEngine), GetCommands, IsListening, text => speechOutput?.Speak(text));
 
-        // The recognition loop runs for the life of the process and always uses the command grammar. See #55.
-        // ReSharper disable once FunctionNeverReturns
+        var listening = CancellationTokenSource.CreateLinkedTokenSource(commandEngine.CancellationToken, _disposed.Token);
         Task.Run(() =>
         {
-            while (true)
+            try
             {
-                if (!ApplicationIsActivated() && _consoleConfiguration.OnlyActiveWhenInFocus)
-                {
-                    OutputInformation("Recognize Main Input...");
-                }
-
-                _mainSpeechRecognitionEngine.Recognize();
+                _voiceInput.Run(listening.Token);
+            }
+            catch (Exception exception) when (!listening.IsCancellationRequested)
+            {
+                OutputError(exception);
+            }
+            finally
+            {
+                recognizer.Dispose();
+                speechOutput?.Dispose();
+                listening.Dispose();
             }
         });
     }
@@ -146,6 +78,16 @@ public class VoiceConsole : ClientConsole
     public override void Attach(IRootCommand rootCommand)
     {
         _rootCommand = rootCommand;
+    }
+
+    private IEnumerable<string> GetCommands()
+    {
+        return new[] { "help" }.Union(GetCommands(_rootCommand?.SubCommands));
+    }
+
+    private bool IsListening()
+    {
+        return !_consoleConfiguration.OnlyActiveWhenInFocus || ApplicationIsActivated();
     }
 
     private static IEnumerable<string> GetCommands(IEnumerable<ICommand> commands)

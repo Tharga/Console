@@ -71,6 +71,20 @@ As on a plain console, `Console.Write` continues where the previous write ended,
 
 Changed in 4.5: `Console.WriteLine("abc"); Console.Write(".");` used to show `abc.` on one line, and `Console.Write("a"); Console.WriteLine("b");` showed `a` and `b` on separate lines.
 
+## Voice input
+
+`VoiceConsole` listens through the default microphone and hands what it recognises to the input, as if it had been typed. What it listens for follows what the input is reading:
+
+| The input reads | Say |
+|---|---|
+| The command prompt | A command, for example `help` or `some list`. |
+| A query with options | One of the options, `Tab` to step through them, or `Cancel` or `Escape`. |
+| A query for free text | Any words, or `Cancel` or `Escape`. |
+
+Listening stops when the command engine stops or the console is disposed. With `OnlyActiveWhenInFocus`, speech is ignored while the console window does not have focus. With `UseOutputSound`, the console says back what it recognised, and does not listen while it speaks.
+
+Changed in 4.5: the console used to listen for commands only, also while a query was waiting, and kept listening after the engine stopped. `UseOutputSound` used to be on by default and listed the installed voices and spoke a greeting; it is now off by default and confirms what was recognised.
+
 ## Redirected standard input
 
 The consoles that wrap `System.Console` read keys with `Console.ReadKey`, which cannot read from redirected standard input (piped input, many CI jobs and services). When keys cannot be read, the prompt or query ends with an error that says so, and `CommandEngine.Start` writes it and returns. Pass the commands as program arguments in that case.

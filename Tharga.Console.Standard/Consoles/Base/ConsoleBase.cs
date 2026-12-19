@@ -34,6 +34,7 @@ namespace Tharga.Console.Consoles.Base
         public event EventHandler<LinesInsertedEventArgs> LinesInsertedEvent;
         public event EventHandler<KeyReadEventArgs> KeyReadEvent;
         protected event EventHandler<EventArgs> DisposeEvent;
+        internal event EventHandler<InputState> InputStateChanged;
 
         public int CursorLeft => ConsoleManager.CursorLeft;
         public int CursorTop => ConsoleManager.CursorTop;
@@ -276,6 +277,11 @@ namespace Tharga.Console.Consoles.Base
         protected virtual void OnKeyReadEvent(KeyReadEventArgs e)
         {
             KeyReadEvent?.Invoke(this, e);
+        }
+
+        internal void OnInputStateChanged(InputState state)
+        {
+            InputStateChanged?.Invoke(this, state);
         }
 
         // Every character any console writes goes through here.
